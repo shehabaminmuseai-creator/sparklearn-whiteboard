@@ -1,0 +1,51 @@
+# TEMPLATE ONLY — self-hosting shape for the future Next.js SparkLearn app.
+# Not a tested running system: no app code exists in this repo yet.
+# Copy .env.example to .env and fill values locally; never commit .env.
+# Put a reverse proxy with HTTPS (e.g. Caddy/Traefik/nginx) in front for production.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://sparklearn:${POSTGRES_PASSWORD:-change-me}@db:5432/sparklearn
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sparklearn
+      POSTGRES_USER: sparklearn
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - sparklearn-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sparklearn -d sparklearn"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Optional S3-compatible object storage for books/clips/voice/uploads.
+  # Alternatively use Supabase Storage or cloud S3 and delete this service.
+  storage:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY_ID:-change-me}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_ACCESS_KEY:-change-me-please}
+    volumes:
+      - sparklearn-storage:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+volumes:
+  sparklearn-db:
+  sparklearn-storage:
